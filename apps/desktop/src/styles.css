@@ -1,0 +1,533 @@
+@import "tailwindcss";
+@config "../tailwind.config.js";
+
+/* ============================================================================
+ * Default Theme CSS Variables
+ * These serve as fallbacks before JavaScript loads and applies the theme.
+ * Based on Solid Dark theme (the default).
+ * ============================================================================ */
+@theme {
+  /* MD3 Color Scheme - Primary */
+  --color-primary: #a5b4fc;
+  --color-on-primary: #1e1b4b;
+  --color-primary-container: #4F378B;
+  --color-on-primary-container: #EADDFF;
+
+  /* MD3 Color Scheme - Secondary */
+  --color-secondary: #CCC2DC;
+  --color-on-secondary: #332D41;
+  --color-secondary-container: #4A4458;
+  --color-on-secondary-container: #E8DEF8;
+
+  /* MD3 Color Scheme - Tertiary */
+  --color-tertiary: #2dd4bf;
+  --color-on-tertiary: #003825;
+  --color-tertiary-container: #005139;
+  --color-on-tertiary-container: #6ff5dc;
+
+  /* MD3 Color Scheme - Error */
+  --color-error: #F2B8B5;
+  --color-on-error: #601410;
+  --color-error-container: #8C1D18;
+  --color-on-error-container: #F9DEDC;
+
+  /* MD3 Color Scheme - Surface */
+  --color-surface: #141218;
+  --color-on-surface: #E6E1E5;
+  --color-surface-variant: #49454F;
+  --color-on-surface-variant: #CAC4D0;
+  --color-surface-dim: #141218;
+  --color-surface-bright: #3B383E;
+
+  /* MD3 Color Scheme - Surface Container */
+  --color-surface-container-lowest: #0F0D13;
+  --color-surface-container-low: #1D1B20;
+  --color-surface-container: #211F26;
+  --color-surface-container-high: #2B2930;
+  --color-surface-container-highest: #36343B;
+
+  /* MD3 Color Scheme - Background */
+  --color-background: #141218;
+  --color-on-background: #E6E1E5;
+
+  /* MD3 Color Scheme - Outline */
+  --color-outline: #938F99;
+  --color-outline-variant: #49454F;
+
+  /* MD3 Color Scheme - Scrim & Shadow */
+  --color-scrim: #000000;
+  --color-shadow: #000000;
+
+  /* MD3 Color Scheme - Inverse */
+  --color-inverse-surface: #E6E1E5;
+  --color-inverse-on-surface: #313033;
+  --color-inverse-primary: #6750A4;
+
+  /* Mode Colors */
+  --bg-primary: linear-gradient(145deg, #1a1a2e 0%, #16213e 50%, #0f0f23 100%);
+  --bg-surface: linear-gradient(180deg, #0d0d1a 0%, #151528 100%);
+  --bg-elevated: linear-gradient(145deg, #2a2a4a, #1e1e38);
+  --bg-input: rgba(13, 13, 26, 0.8);
+  --color-text: #ffffff;
+  --color-text-muted: #9ca3af;
+  --color-border: #4b5563;
+  --slider-bg: #1e1b4b;
+  --btn-bg: linear-gradient(145deg, #a5b4fc, #818cf8);
+  --label-bg: linear-gradient(180deg, #1e1e38 0%, #151528 100%);
+
+  /* Shadows */
+  --shadow-container: 0 8px 32px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.05), inset 0 -1px 0 rgba(0, 0, 0, 0.3);
+  --shadow-track: inset 0 2px 8px rgba(0, 0, 0, 0.6);
+  --shadow-slider: 0 4px 15px rgba(99, 102, 241, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  --shadow-button: 0 4px 15px rgba(99, 102, 241, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  --shadow-button-hover: 0 6px 20px rgba(99, 102, 241, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  --shadow-label: 0 4px 12px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(99, 102, 241, 0.2);
+  --shadow-field-focus: 0 0 0 1px #6366f1;
+
+  /* Spacing */
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 12px;
+  --spacing-lg: 16px;
+  --spacing-xl: 24px;
+  --spacing-xxl: 32px;
+
+  /* Radius */
+  --radius-none: 0;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-xxl: 24px;
+  --radius-full: 9999px;
+  --toggle-container-radius: 16px;
+  --toggle-track-radius: 12px;
+  --toggle-slider-radius: 10px;
+  --toggle-btn-radius: 8px;
+  --field-radius: 4px;
+  --btn-radius: 20px;
+
+  /* Dimensions */
+  --toggle-btn-size: 44px;
+  --toggle-gap: 12px;
+  --toggle-padding: 4px;
+  --field-height: 56px;
+  --field-padding-x: 16px;
+  --field-width: 240px;
+  --btn-height: 40px;
+  --btn-font-size: 14px;
+  --btn-icon-size: 18px;
+  --icon-size: 18px;
+  --icon-stroke-width: 1.75;
+  --border-width: 1px;
+
+  /* Animation */
+  --duration-fast: 0.15s;
+  --duration-normal: 0.2s;
+  --duration-slow: 0.4s;
+  --easing-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --easing-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Typography */
+  --font-plain: 'Roboto', sans-serif;
+  --font-brand: 'Roboto', sans-serif;
+  --font-mono: 'Roboto Mono', monospace;
+
+  /* Mode Flags (as CSS custom properties) */
+  --use-backdrop-blur: false;
+  --neu-mode: false;
+  --neon-mode: false;
+  --retro-mode: false;
+}
+
+/* ============================================================================
+ * Base Styles
+ * ============================================================================ */
+
+body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-plain);
+  background: var(--bg-primary);
+  color: var(--color-text);
+  -webkit-font-smoothing: antialiased;
+  transition:
+    background var(--duration-normal) var(--easing-smooth),
+    color var(--duration-normal) var(--easing-smooth);
+}
+
+/* ============================================================================
+ * Theme-Specific Selectors
+ * Applied based on data-theme attribute set by ThemeProvider
+ * ============================================================================ */
+
+/* Glass themes - Enable backdrop blur */
+[data-theme*="glass"] .backdrop-blur-enabled,
+[data-theme*="glass"] .glass-effect {
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+/* Neumorphic themes - Remove borders, rely on shadows */
+[data-theme*="neu"] .neu-card {
+  border: none;
+}
+
+/* Neon themes - Add glow effects */
+[data-theme*="neon-dark"] .neon-glow {
+  text-shadow: var(--text-glow, 0 0 8px rgba(0, 255, 255, 0.5));
+}
+
+[data-theme*="neon-dark"] .neon-glow-active {
+  text-shadow: var(--text-glow-active, 0 0 8px rgba(255, 0, 255, 0.5));
+}
+
+/* Retro themes - Override font family */
+[data-theme*="retro"] body,
+[data-theme*="retro"] .retro-font,
+[data-theme*="retro"] button,
+[data-theme*="retro"] input,
+[data-theme*="retro"] select {
+  font-family: 'Courier New', monospace;
+}
+
+/* ============================================================================
+ * Utility Classes
+ * ============================================================================ */
+
+/* Theme-aware scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--color-outline-variant);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-outline);
+}
+
+/* Focus ring for accessibility */
+.focus-ring:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Backdrop blur utility */
+.backdrop-blur {
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+/* Surface backgrounds */
+.bg-surface-gradient {
+  background: var(--bg-surface);
+}
+
+.bg-primary-gradient {
+  background: var(--bg-primary);
+}
+
+.bg-elevated-gradient {
+  background: var(--bg-elevated);
+}
+
+/* ============================================================================
+ * Theme Shadow Utilities
+ * These use CSS variables for theme-specific shadows
+ * ============================================================================ */
+
+.shadow-container {
+  box-shadow: var(--shadow-container);
+}
+
+.shadow-track {
+  box-shadow: var(--shadow-track);
+}
+
+.shadow-slider {
+  box-shadow: var(--shadow-slider);
+}
+
+.shadow-button {
+  box-shadow: var(--shadow-button);
+}
+
+.shadow-button-hover {
+  box-shadow: var(--shadow-button-hover);
+}
+
+.shadow-label {
+  box-shadow: var(--shadow-label);
+}
+
+.shadow-field-focus {
+  box-shadow: var(--shadow-field-focus);
+}
+
+/* ============================================================================
+ * Theme-Specific Component Styles
+ * ============================================================================ */
+
+/* Card component - uses theme shadow and background */
+.theme-card {
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-container);
+  border-width: var(--border-width);
+  border-color: var(--color-border);
+  border-style: solid;
+  transition: all var(--duration-normal) var(--easing-smooth);
+}
+
+.theme-card:hover {
+  background: var(--bg-elevated);
+  transform: translateY(-2px);
+}
+
+/* ============================================================================
+ * NEUMORPHIC THEME - Soft UI with embossed/debossed shadows
+ * Key: Flat uniform background, shadows create depth illusion
+ * ============================================================================ */
+
+/* Neumorphic cards - no border, flat background, shadows only */
+[data-theme*="neu"] .theme-card {
+  border: none !important;
+  background: var(--bg-primary) !important;
+  box-shadow: var(--shadow-container);
+}
+
+/* Neumorphic cards - subtle hover, no transform */
+[data-theme*="neu"] .theme-card:hover {
+  background: var(--bg-primary) !important;
+  transform: none;
+  box-shadow: 10px 10px 20px var(--color-shadow), -10px -10px 20px var(--color-surface-container-highest);
+}
+
+/* Neumorphic pressed state for interactive cards */
+[data-theme*="neu"] .theme-card:active {
+  box-shadow: var(--shadow-track);
+}
+
+/* All neumorphic surfaces should be the same color */
+[data-theme*="neu"] .bg-surface-container,
+[data-theme*="neu"] .bg-surface-container-high,
+[data-theme*="neu"] .bg-surface-container-low,
+[data-theme*="neu"] .bg-surface {
+  background: var(--bg-primary) !important;
+}
+
+/* Neumorphic buttons - raised look */
+[data-theme*="neu"] .theme-button,
+[data-theme*="neu"] button.bg-primary {
+  background: var(--bg-primary) !important;
+  color: var(--color-primary);
+  border: none !important;
+  box-shadow: var(--shadow-button);
+}
+
+[data-theme*="neu"] .theme-button:hover,
+[data-theme*="neu"] button.bg-primary:hover {
+  box-shadow: var(--shadow-button-hover);
+  transform: none;
+}
+
+/* Neumorphic pressed buttons - inset shadow */
+[data-theme*="neu"] .theme-button:active,
+[data-theme*="neu"] button.bg-primary:active {
+  box-shadow: var(--shadow-track);
+}
+
+/* Neumorphic inputs - recessed look */
+[data-theme*="neu"] input,
+[data-theme*="neu"] .theme-input {
+  background: var(--bg-primary) !important;
+  border: none !important;
+  box-shadow: var(--shadow-track);
+}
+
+[data-theme*="neu"] input:focus,
+[data-theme*="neu"] .theme-input:focus {
+  box-shadow: var(--shadow-field-focus);
+}
+
+/* ============================================================================
+ * GLASS THEME - Frosted glass with transparency and blur
+ * Key: Semi-transparent surfaces, backdrop blur, subtle borders
+ * ============================================================================ */
+
+/* Glass cards - translucent with strong blur */
+[data-theme*="glass"] .theme-card {
+  background: var(--bg-elevated) !important;
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid var(--color-border) !important;
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.1);
+}
+
+[data-theme*="glass"] .theme-card:hover {
+  background: var(--bg-elevated) !important;
+  transform: translateY(-2px);
+  box-shadow:
+    0 12px 40px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.15),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.1);
+}
+
+/* Glass surfaces - translucent */
+[data-theme*="glass"] .bg-surface-container,
+[data-theme*="glass"] .bg-surface-container-high {
+  background: rgba(255, 255, 255, 0.05) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+/* Glass buttons */
+[data-theme*="glass"] .theme-button,
+[data-theme*="glass"] button.bg-primary {
+  background: var(--btn-bg) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  box-shadow:
+    0 4px 20px rgba(0, 0, 0, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+[data-theme*="glass"] .theme-button:hover,
+[data-theme*="glass"] button.bg-primary:hover {
+  box-shadow:
+    0 6px 24px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  border-color: rgba(255, 255, 255, 0.3) !important;
+}
+
+/* Glass inputs */
+[data-theme*="glass"] input,
+[data-theme*="glass"] .theme-input {
+  background: var(--bg-input) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--color-border) !important;
+}
+
+[data-theme*="glass"] input:focus,
+[data-theme*="glass"] .theme-input:focus {
+  border-color: var(--color-primary) !important;
+  box-shadow: 0 0 0 1px var(--color-primary), 0 0 20px rgba(99, 102, 241, 0.2);
+}
+
+/* Glass light specific - brighter surfaces */
+[data-theme="glass-light"] .theme-card {
+  background: rgba(255, 255, 255, 0.6) !important;
+  border-color: rgba(255, 255, 255, 0.8) !important;
+}
+
+[data-theme="glass-light"] .bg-surface-container,
+[data-theme="glass-light"] .bg-surface-container-high {
+  background: rgba(255, 255, 255, 0.4) !important;
+}
+
+/* Neon cards - glow */
+[data-theme*="neon-dark"] .theme-card {
+  border-color: var(--color-primary);
+}
+
+/* Retro cards - hard shadow, squared radius */
+[data-theme*="retro"] .theme-card {
+  border-radius: 8px;
+}
+
+/* Button component - uses theme shadows */
+.theme-button {
+  background: var(--btn-bg);
+  box-shadow: var(--shadow-button);
+  transition: all var(--duration-normal) var(--easing-smooth);
+}
+
+.theme-button:hover {
+  box-shadow: var(--shadow-button-hover);
+  transform: translateY(-1px);
+}
+
+.theme-button:active {
+  transform: scale(0.98);
+}
+
+/* Neon buttons - add glow */
+[data-theme*="neon-dark"] .theme-button {
+  text-shadow: var(--text-glow);
+}
+
+/* Retro buttons - hard shadow */
+[data-theme*="retro"] .theme-button {
+  border-radius: 4px;
+}
+
+/* Input/Field component */
+.theme-input {
+  background: var(--bg-input);
+  border-width: var(--border-width);
+  border-color: var(--color-border);
+  border-style: solid;
+  box-shadow: var(--shadow-track);
+  transition: all var(--duration-normal) var(--easing-smooth);
+}
+
+.theme-input:focus {
+  box-shadow: var(--shadow-field-focus);
+  border-color: var(--color-primary);
+}
+
+/* Outline inputs - no shadow, transparent bg */
+[data-theme*="outline"] .theme-input {
+  box-shadow: none;
+}
+
+/* Retro inputs */
+[data-theme*="retro"] .theme-input {
+  border-radius: 4px;
+}
+
+/* ============================================================================
+ * Additional Neumorphic Style Overrides
+ * ============================================================================ */
+
+/* Neumorphic - ensure all background colors match */
+[data-theme*="neu"] .rounded-2xl,
+[data-theme*="neu"] .rounded-xl,
+[data-theme*="neu"] .rounded-lg {
+  border: none;
+}
+
+/* Neumorphic toggle/switch styles */
+[data-theme*="neu"] .bg-primary\/10,
+[data-theme*="neu"] .bg-surface-variant {
+  background: var(--bg-primary) !important;
+  box-shadow: inset 2px 2px 4px var(--color-shadow), inset -2px -2px 4px var(--color-surface-container-highest);
+}
+
+/* ============================================================================
+ * Additional Glass Style Overrides
+ * ============================================================================ */
+
+/* Glass - rounded containers get blur */
+[data-theme*="glass"] .rounded-2xl,
+[data-theme*="glass"] .rounded-xl {
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+/* Glass theme picker buttons */
+[data-theme*="glass"] button[type="button"] {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}

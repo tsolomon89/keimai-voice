@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "allowSyntheticDefaultImports": true,
+    "paths": {
+      "@keimai/shared": ["../../packages/shared/src"],
+      "@keimai/ui": ["../../packages/ui/src"]
+    }
+  },
+  "include": [
+    "src",
+    "../../packages/shared/src",
+    "../../packages/ui/src"
+  ],
+  "references": [{ "path": "./tsconfig.node.json" }]
+}

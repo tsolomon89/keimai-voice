@@ -1,0 +1,29 @@
+fastapi>=0.109.0
+uvicorn[standard]>=0.27.0
+python-multipart>=0.0.6
+websockets>=12.0
+soundfile>=0.12.1
+numpy>=1.26.0
+scipy>=1.12.0
+noisereduce>=3.0.0
+python-socketio>=5.11.0
+requests>=2.31.0
+
+# AI / ML
+torch
+librosa
+safetensors
+huggingface_hub
+transformers
+diffusers
+resemble-perth
+conformer
+s3tokenizer
+spacy-pkuseg
+pykakasi
+pyloudnorm
+omegaconf
+
+# TTS Engine
+chatterbox-tts
+

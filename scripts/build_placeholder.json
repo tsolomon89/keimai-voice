@@ -1,0 +1,6 @@
+{
+  "scripts": {
+    "build:engine": "cd packages/engine && .venv\\Scripts\\python build.py",
+    "build:all": "pnpm build:engine && pnpm -r build && tauri build"
+  }
+}
