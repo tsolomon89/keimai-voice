@@ -1,5 +1,7 @@
 import asyncio
+import io
 import numpy as np
+import re
 import soundfile as sf
 import sys
 import os
@@ -80,6 +82,128 @@ def generate_embedding(wav_paths: list[str], output_path: str):
     torch.save({"note": "Chatterbox uses reference audio directly", "samples": wav_paths}, output_path)
     print(f"[TTS] Saved voice reference info to {output_path}")
 
+
+# --- Text Preprocessing and Chunking ---
+MAX_TEXT_TOKENS = 2048
+SAFE_MAX_TOKENS = 1843  # 90% of limit for safety margin
+CROSSFADE_MS = 10.0
+
+SENTENCE_SPLIT_PATTERN = re.compile(r'(?<=[.!?])(?<![A-Z][a-z]\.)(?<!\d\.)\s+')
+
+
+def sanitize_text_for_tts(text: str) -> str:
+    """Clean text for TTS - remove markdown, stage directions, special chars."""
+    # Remove markdown headers (### Header)
+    text = re.sub(r'^#{1,6}\s*', '', text, flags=re.MULTILINE)
+
+    # Remove stage directions [pause], [short pause], etc.
+    text = re.sub(r'\[.*?\]', '', text)
+
+    # Remove markdown emphasis (*text*, **text**, _text_, __text__)
+    text = re.sub(r'\*{1,2}([^*]+)\*{1,2}', r'\1', text)
+    text = re.sub(r'_{1,2}([^_]+)_{1,2}', r'\1', text)
+
+    # Remove markdown code blocks and inline code
+    text = re.sub(r'```.*?```', '', text, flags=re.DOTALL)
+    text = re.sub(r'`([^`]+)`', r'\1', text)
+
+    # Replace fancy Unicode with ASCII equivalents
+    replacements = {
+        '…': '...',
+        '—': '-',
+        '–': '-',
+        '"': '"',
+        '"': '"',
+        ''': "'",
+        ''': "'",
+    }
+    for old, new in replacements.items():
+        text = text.replace(old, new)
+
+    # Remove any remaining non-ASCII that might cause issues
+    text = re.sub(r'[^\x00-\x7F]+', ' ', text)
+
+    # Collapse multiple whitespace/newlines
+    text = re.sub(r'\s+', ' ', text)
+
+    return text.strip()
+
+
+def count_tokens(engine, text: str) -> int:
+    """Count tokens using engine tokenizer, fallback to char estimate."""
+    if engine == "DUMMY":
+        return len(text) // 4
+    try:
+        return len(engine.tokenizer.encode(text))
+    except Exception:
+        return len(text) // 4
+
+
+def split_into_sentences(text: str) -> list[str]:
+    """Split text on sentence boundaries."""
+    sentences = SENTENCE_SPLIT_PATTERN.split(text.strip())
+    return [s.strip() for s in sentences if s.strip()]
+
+
+def chunk_text_for_tts(engine, text: str, max_tokens: int = SAFE_MAX_TOKENS) -> list[str]:
+    """Split text into chunks that fit within token limit."""
+    if count_tokens(engine, text) <= max_tokens:
+        return [text]
+
+    sentences = split_into_sentences(text)
+    chunks = []
+    current = ""
+
+    for sentence in sentences:
+        test = f"{current} {sentence}".strip() if current else sentence
+        if count_tokens(engine, test) <= max_tokens:
+            current = test
+        else:
+            if current:
+                chunks.append(current)
+            # Handle single long sentences by word-splitting
+            if count_tokens(engine, sentence) > max_tokens:
+                words = sentence.split()
+                current = ""
+                for word in words:
+                    test = f"{current} {word}".strip() if current else word
+                    if count_tokens(engine, test) <= max_tokens:
+                        current = test
+                    else:
+                        if current:
+                            chunks.append(current)
+                        current = word
+            else:
+                current = sentence
+
+    if current:
+        chunks.append(current)
+    return chunks
+
+
+def concatenate_audio(audio_tensors: list, sample_rate: int):
+    """Concatenate audio tensors with crossfade to avoid clicks."""
+    import torch
+    if len(audio_tensors) == 1:
+        return audio_tensors[0]
+
+    crossfade_samples = int(sample_rate * CROSSFADE_MS / 1000)
+    arrays = [t.squeeze().cpu().numpy() for t in audio_tensors]
+
+    result = arrays[0]
+    for arr in arrays[1:]:
+        if crossfade_samples > 0 and len(result) >= crossfade_samples and len(arr) >= crossfade_samples:
+            fade_out = np.linspace(1, 0, crossfade_samples)
+            fade_in = np.linspace(0, 1, crossfade_samples)
+            result[-crossfade_samples:] *= fade_out
+            arr[:crossfade_samples] *= fade_in
+            result[-crossfade_samples:] += arr[:crossfade_samples]
+            result = np.concatenate([result, arr[crossfade_samples:]])
+        else:
+            result = np.concatenate([result, arr])
+
+    return torch.from_numpy(result).unsqueeze(0)
+
 async def run_synthesis(job_id: str, text: str, voice_id: str):
     # Initial status
     await update_job(job_id, status=JobStatus.PROCESSING, progress=5)
@@ -142,23 +266,48 @@ async def run_synthesis(job_id: str, text: str, voice_id: str):
              t = np.linspace(0, duration, int(sr * duration))
              # Generate a pleasant sine wave chord
              audio = 0.5 * np.sin(2 * np.pi * 440 * t) + 0.3 * np.sin(2 * np.pi * 554 * t)
-             
-             import io
+
              buffer = io.BytesIO()
              sf.write(buffer, audio, sr, format='WAV')
              buffer.seek(0)
              save_output_audio(buffer.read(), output_filename)
-             
+
         elif ref_wav:
-             print(f"[TTS] Synthesizing '{text}' using ref {ref_wav}")
-             # Run Inference
+             # Sanitize text - remove markdown, special chars, stage directions
+             text = sanitize_text_for_tts(text)
+             print(f"[TTS] Synthesizing '{text[:100]}...' using ref {ref_wav}")
+
+             # Split text into chunks if needed
+             chunks = chunk_text_for_tts(engine, text)
+             num_chunks = len(chunks)
+             print(f"[TTS] Text split into {num_chunks} chunk(s)")
+
              loop = asyncio.get_event_loop()
-             wav_tensor = await loop.run_in_executor(None, lambda: engine.generate(text, audio_prompt_path=str(ref_wav)))
-             
-             # Convert to numpy
-             audio_data = wav_tensor.squeeze().cpu().numpy()
+             audio_tensors = []
+             progress_per_chunk = 70.0 / num_chunks  # 20% to 90% range
+
+             for i, chunk in enumerate(chunks):
+                 chunk_progress = 20 + (i * progress_per_chunk)
+                 await update_job(job_id, status=JobStatus.PROCESSING,
+                                 progress=chunk_progress,
+                                 result={"message": f"Generating {i+1}/{num_chunks}..."})
+
+                 wav_tensor = await loop.run_in_executor(
+                     None, lambda c=chunk: engine.generate(c, audio_prompt_path=str(ref_wav)))
+                 audio_tensors.append(wav_tensor)
+
+             # Concatenate if multiple chunks
+             if len(audio_tensors) == 1:
+                 final_wav = audio_tensors[0]
+             else:
+                 await update_job(job_id, progress=90, result={"message": "Joining audio..."})
+                 # Run in executor to avoid blocking the event loop
+                 final_wav = await loop.run_in_executor(
+                     None, lambda: concatenate_audio(audio_tensors, engine.sr))
+
+             audio_data = final_wav.squeeze().cpu().numpy()
              sample_rate = engine.sr
-             
+
              buffer = io.BytesIO()
              sf.write(buffer, audio_data, sample_rate, format='WAV')
              buffer.seek(0)

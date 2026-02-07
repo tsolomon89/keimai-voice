@@ -14,6 +14,7 @@ export * from './components/ParameterGroup';
 export * from './components/ParameterSelect';
 export * from './components/PresetSelector';
 export * from './components/LevelMeter';
+export * from './components/Toast';
 
 // Theme system
 export * from './theme';

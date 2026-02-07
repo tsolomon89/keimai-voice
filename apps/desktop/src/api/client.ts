@@ -148,6 +148,10 @@ export const api = {
             // Files are stored in a 'dataset' subdirectory within the voice pack
             `${API_BASE}/voice-samples/${voiceId}/dataset/${filename}`,
 
+        getBackupUrl: (voiceId: string, sampleIdx: number) =>
+            // Backup files are stored in the backups subdirectory
+            `${API_BASE}/voices/${voiceId}/samples/${sampleIdx}/backup`,
+
         // Voice Editor API methods
         get: async (id: string): Promise<VoiceWithMetadata> => {
             const res = await fetch(`${API_BASE}/voices/${id}`);
@@ -188,6 +192,78 @@ export const api = {
                 body: JSON.stringify(params)
             });
             if (!res.ok) throw new Error('Batch processing failed');
+            return res.json();
+        },
+
+        addSample: async (voiceId: string, file: File): Promise<{ success: boolean; filename: string }> => {
+            const formData = new FormData();
+            formData.append('file', file);
+            const res = await fetch(`${API_BASE}/voices/${voiceId}/samples/add`, {
+                method: 'POST',
+                body: formData
+            });
+            if (!res.ok) throw new Error('Failed to add sample');
+            return res.json();
+        },
+
+        deleteSample: async (voiceId: string, sampleIdx: number): Promise<{ success: boolean }> => {
+            const res = await fetch(`${API_BASE}/voices/${voiceId}/samples/${sampleIdx}`, {
+                method: 'DELETE'
+            });
+            if (!res.ok) throw new Error('Failed to delete sample');
+            return res.json();
+        },
+
+        exportSample: (voiceId: string, sampleIdx: number, format: 'wav' | 'mp3' | 'flac' = 'wav'): string => {
+            return `${API_BASE}/voices/${voiceId}/samples/${sampleIdx}/export?format=${format}`;
+        },
+
+        detectSilence: async (
+            voiceId: string,
+            sampleIdx: number,
+            options?: { threshold_db?: number; min_silence_ms?: number; padding_ms?: number }
+        ): Promise<{ success: boolean; regions: { start: number; end: number }[] }> => {
+            const params = new URLSearchParams();
+            if (options?.threshold_db !== undefined) params.set('threshold_db', options.threshold_db.toString());
+            if (options?.min_silence_ms !== undefined) params.set('min_silence_ms', options.min_silence_ms.toString());
+            if (options?.padding_ms !== undefined) params.set('padding_ms', options.padding_ms.toString());
+
+            const url = `${API_BASE}/voices/${voiceId}/samples/${sampleIdx}/detect-silence${params.toString() ? '?' + params.toString() : ''}`;
+            const res = await fetch(url, { method: 'POST' });
+            if (!res.ok) throw new Error('Failed to detect silence');
+            return res.json();
+        },
+
+        trimSilence: async (
+            voiceId: string,
+            sampleIdx: number,
+            options?: { threshold_db?: number; min_silence_ms?: number; padding_ms?: number }
+        ): Promise<{ success: boolean; trimmed_start: number; trimmed_end: number }> => {
+            const res = await fetch(`${API_BASE}/voices/${voiceId}/samples/${sampleIdx}/trim-silence`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(options || {})
+            });
+            if (!res.ok) throw new Error('Failed to trim silence');
+            return res.json();
+        },
+
+        previewNoise: async (
+            voiceId: string,
+            sampleIdx: number,
+            params: {
+                strength: number;
+                spectral_floor?: number;
+                prop_decrease?: number;
+                n_fft?: number;
+            }
+        ): Promise<{ success: boolean; preview_url: string; duration: number }> => {
+            const res = await fetch(`${API_BASE}/voices/${voiceId}/samples/${sampleIdx}/preview-noise`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(params)
+            });
+            if (!res.ok) throw new Error('Failed to generate noise preview');
             return res.json();
         }
     },

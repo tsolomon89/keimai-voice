@@ -53,7 +53,8 @@ export const Dataset = () => {
 
     const handleRecording = async (blob: Blob) => {
         setIsProcessing(true);
-        const file = new File([blob], `recording_${Date.now()}.webm`, { type: 'audio/webm' });
+        console.log(`[Dataset] Received recording blob. Type: ${blob.type}, Size: ${blob.size}`);
+        const file = new File([blob], `recording_${Date.now()}.${blob.type.split('/')[1]?.split(';')[0] || 'webm'}`, { type: blob.type || 'audio/webm' });
         try {
             const res = await api.voices.import(file);
             setUploadedPaths(prev => [...prev, res.tempPath]);
@@ -135,7 +136,7 @@ export const Dataset = () => {
             <div className="mb-8 flex justify-between items-end">
                 <div>
                     <h1 className={headingClass}>Add Voice Samples</h1>
-                    <p className={subtextClass}>Record your voice or upload clear audio samples. Quality matters.</p>
+                    <p className={subtextClass}>Record your voice or upload clear audio samples. Quality matters. Ensure minimal background noise and speak naturally for 15-30 seconds per clip.</p>
                 </div>
                 <div className="text-right text-on-surface-variant">
                     <div className="text-2xl font-mono text-primary">{uploadedPaths.length}</div>
@@ -145,12 +146,12 @@ export const Dataset = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                 {/* Recorder Card */}
-                <Card className={cardClass + " overflow-hidden"}>
+                <Card className={cardClass}>
                     <div className="flex items-center gap-3 mb-6 text-primary">
                         <Mic size={24} />
                         <h2 className="text-xl font-medium">Record Audio</h2>
                     </div>
-                    <div className="overflow-hidden">
+                    <div>
                         <AudioRecorder onRecordingComplete={handleRecording} />
                     </div>
                     
@@ -165,10 +166,6 @@ export const Dataset = () => {
                             />
                         </div>
                     )}
-
-                    <p className="mt-4 text-sm text-on-surface-variant text-center">
-                        Speak naturally for 15-30 seconds per clip.
-                    </p>
                 </Card>
 
                 {/* Uploader Card */}

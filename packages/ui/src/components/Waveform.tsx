@@ -20,6 +20,7 @@ export interface WaveformHandle {
     getCurrentTime: () => number;
     seekTo: (progress: number) => void;
     setVolume: (volume: number) => void;
+    setZoom: (pxPerSec: number) => void;
     getWaveSurfer: () => WaveSurfer | null;
     addRegion: (region: Omit<WaveformRegion, 'id'>) => string;
     clearRegions: () => void;
@@ -70,7 +71,19 @@ export const Waveform = forwardRef<WaveformHandle, WaveformProps>(({
 
     // Expose imperative handle for parent components
     useImperativeHandle(ref, () => ({
-        play: () => wavesurfer.current?.play(),
+        play: async () => {
+            // Resume AudioContext on user interaction (browser requirement)
+            const ws = wavesurfer.current;
+            if (ws) {
+                // WaveSurfer 7.x uses getDecodedData internally but we need to ensure context is running
+                // @ts-expect-error - accessing internal backend for AudioContext
+                const audioCtx = ws.backend?.ac || ws.options?.audioContext;
+                if (audioCtx?.state === 'suspended') {
+                    await audioCtx.resume();
+                }
+                ws.play();
+            }
+        },
         pause: () => wavesurfer.current?.pause(),
         stop: () => {
             wavesurfer.current?.pause();
@@ -81,6 +94,7 @@ export const Waveform = forwardRef<WaveformHandle, WaveformProps>(({
         getCurrentTime: () => wavesurfer.current?.getCurrentTime() ?? 0,
         seekTo: (progress: number) => wavesurfer.current?.seekTo(progress),
         setVolume: (volume: number) => wavesurfer.current?.setVolume(volume),
+        setZoom: (pxPerSec: number) => wavesurfer.current?.zoom(pxPerSec),
         getWaveSurfer: () => wavesurfer.current,
         addRegion: (region: Omit<WaveformRegion, 'id'>) => {
             if (regionsPlugin.current) {
@@ -132,7 +146,12 @@ export const Waveform = forwardRef<WaveformHandle, WaveformProps>(({
         });
 
         if (url) {
-            wavesurfer.current.load(url);
+            wavesurfer.current.load(url).catch((err) => {
+                // Ignore abort errors (happens during StrictMode remount)
+                if (err.name !== 'AbortError') {
+                    console.error('Waveform load error:', err);
+                }
+            });
         }
 
         // Event handlers
@@ -178,14 +197,23 @@ export const Waveform = forwardRef<WaveformHandle, WaveformProps>(({
         }
 
         return () => {
-            wavesurfer.current?.destroy();
+            try {
+                wavesurfer.current?.destroy();
+            } catch (err) {
+                // Ignore errors during cleanup (AbortError, etc.)
+            }
         };
     }, [enableRegions]);
 
     // Handle URL changes
     useEffect(() => {
         if (url && wavesurfer.current) {
-            wavesurfer.current.load(url);
+            wavesurfer.current.load(url).catch((err) => {
+                // Ignore abort errors
+                if (err.name !== 'AbortError') {
+                    console.error('Waveform load error:', err);
+                }
+            });
         }
     }, [url]);
 

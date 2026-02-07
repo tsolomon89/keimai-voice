@@ -72,6 +72,7 @@ interface AudioPreviewContextValue {
   setBypassed: (bypassed: boolean) => void;
   updateSettings: (settings: Partial<PreviewSettings>) => void;
   updateEQBand: (index: number, band: Partial<EQBandSettings>) => void;
+  getLevel: () => number;
 }
 
 // ==================== Context ====================
@@ -110,6 +111,7 @@ export function AudioPreviewProvider({ children }: AudioPreviewProviderProps) {
   const compressorRef = useRef<Tone.Compressor | null>(null);
   const limiterRef = useRef<Tone.Limiter | null>(null);
   const gainRef = useRef<Tone.Gain | null>(null);
+  const meterRef = useRef<Tone.Meter | null>(null);
   const animationRef = useRef<number | null>(null);
   const startTimeRef = useRef<number>(0);
 
@@ -145,6 +147,9 @@ export function AudioPreviewProvider({ children }: AudioPreviewProviderProps) {
     // Create master gain
     gainRef.current = new Tone.Gain(1);
 
+    // Create meter for level monitoring (smoothing of 0.8 for visual smoothness)
+    meterRef.current = new Tone.Meter({ smoothing: 0.8 });
+
     setState((prev) => ({ ...prev, isInitialized: true }));
   }, [state.isInitialized, settings]);
 
@@ -158,10 +163,14 @@ export function AudioPreviewProvider({ children }: AudioPreviewProviderProps) {
     compressorRef.current?.disconnect();
     limiterRef.current?.disconnect();
     gainRef.current.disconnect();
+    meterRef.current?.disconnect();
 
     if (state.isBypassed) {
-      // Bypass mode: player -> gain -> destination
+      // Bypass mode: player -> gain -> meter -> destination
       playerRef.current.connect(gainRef.current);
+      if (meterRef.current) {
+        gainRef.current.connect(meterRef.current);
+      }
       gainRef.current.toDestination();
       return;
     }
@@ -190,8 +199,11 @@ export function AudioPreviewProvider({ children }: AudioPreviewProviderProps) {
       lastNode = limiterRef.current;
     }
 
-    // Master gain -> destination
+    // Master gain -> meter -> destination
     lastNode.connect(gainRef.current);
+    if (meterRef.current) {
+      gainRef.current.connect(meterRef.current);
+    }
     gainRef.current.toDestination();
   }, [state.isBypassed, settings.eqEnabled, settings.compressorEnabled, settings.limiterEnabled]);
 
@@ -363,6 +375,22 @@ export function AudioPreviewProvider({ children }: AudioPreviewProviderProps) {
     }
   }, [state.isBypassed, settings.eqEnabled, settings.compressorEnabled, settings.limiterEnabled, state.isInitialized, rebuildChain]);
 
+  // Get current audio level from meter (in dB)
+  const getLevel = useCallback((): number => {
+    if (meterRef.current) {
+      const value = meterRef.current.getValue();
+      // Tone.Meter returns a number or array (for multi-channel)
+      if (typeof value === 'number') {
+        return value;
+      }
+      // For stereo, return the max of both channels
+      if (Array.isArray(value)) {
+        return Math.max(...value);
+      }
+    }
+    return -Infinity;
+  }, []);
+
   // Cleanup on unmount
   useEffect(() => {
     return () => {
@@ -374,6 +402,7 @@ export function AudioPreviewProvider({ children }: AudioPreviewProviderProps) {
       compressorRef.current?.dispose();
       limiterRef.current?.dispose();
       gainRef.current?.dispose();
+      meterRef.current?.dispose();
     };
   }, []);
 
@@ -389,6 +418,7 @@ export function AudioPreviewProvider({ children }: AudioPreviewProviderProps) {
     setBypassed,
     updateSettings,
     updateEQBand,
+    getLevel,
   };
 
   return (

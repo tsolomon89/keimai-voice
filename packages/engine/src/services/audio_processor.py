@@ -475,3 +475,246 @@ def analyze_audio(path: str) -> dict:
             'success': False,
             'error': str(e)
         }
+
+
+# ==================== Silence Detection & Trimming ====================
+
+def detect_silence(
+    path: str,
+    threshold_db: float = -40.0,
+    min_silence_ms: float = 100.0,
+    padding_ms: float = 50.0
+) -> dict:
+    """
+    Detect silence regions in an audio file.
+
+    Returns regions where audio is below threshold for at least min_silence_ms.
+    """
+    try:
+        audio, sr = load_audio(path)
+
+        # Convert threshold to linear
+        threshold_linear = 10 ** (threshold_db / 20)
+
+        # Calculate frame size for silence detection
+        frame_size = int(sr * 0.01)  # 10ms frames
+        hop_size = frame_size // 2
+
+        # Calculate RMS for each frame
+        num_frames = (len(audio) - frame_size) // hop_size + 1
+        frames_rms = np.zeros(num_frames)
+
+        for i in range(num_frames):
+            start = i * hop_size
+            end = start + frame_size
+            frames_rms[i] = np.sqrt(np.mean(audio[start:end] ** 2))
+
+        # Find silence regions
+        is_silent = frames_rms < threshold_linear
+
+        # Convert to time
+        frame_times = np.arange(num_frames) * hop_size / sr
+
+        # Find contiguous silence regions
+        silence_regions = []
+        min_silence_frames = int(min_silence_ms / (hop_size / sr * 1000))
+
+        in_silence = False
+        silence_start = 0
+        silence_count = 0
+
+        for i, silent in enumerate(is_silent):
+            if silent:
+                if not in_silence:
+                    silence_start = i
+                    in_silence = True
+                silence_count += 1
+            else:
+                if in_silence and silence_count >= min_silence_frames:
+                    # Add region with padding
+                    start_time = max(0, frame_times[silence_start] - padding_ms / 1000)
+                    end_time = min(len(audio) / sr, frame_times[min(i, num_frames - 1)] + padding_ms / 1000)
+
+                    silence_regions.append({
+                        'start': float(start_time),
+                        'end': float(end_time)
+                    })
+                in_silence = False
+                silence_count = 0
+
+        # Handle trailing silence
+        if in_silence and silence_count >= min_silence_frames:
+            start_time = max(0, frame_times[silence_start] - padding_ms / 1000)
+            end_time = len(audio) / sr
+
+            silence_regions.append({
+                'start': float(start_time),
+                'end': float(end_time)
+            })
+
+        return {
+            'success': True,
+            'regions': silence_regions,
+            'total_silence': sum(r['end'] - r['start'] for r in silence_regions),
+            'duration': len(audio) / sr
+        }
+
+    except Exception as e:
+        return {
+            'success': False,
+            'error': str(e),
+            'regions': []
+        }
+
+
+def trim_silence(
+    input_path: str,
+    output_path: str,
+    threshold_db: float = -40.0,
+    padding_ms: float = 50.0
+) -> dict:
+    """
+    Remove silence from the beginning and end of an audio file.
+    """
+    try:
+        audio, sr = load_audio(input_path)
+
+        # Convert threshold to linear
+        threshold_linear = 10 ** (threshold_db / 20)
+
+        # Calculate amplitude envelope
+        frame_size = int(sr * 0.01)  # 10ms frames
+
+        # Find first non-silent sample
+        start_idx = 0
+        for i in range(0, len(audio) - frame_size, frame_size):
+            rms = np.sqrt(np.mean(audio[i:i + frame_size] ** 2))
+            if rms >= threshold_linear:
+                start_idx = max(0, i - int(padding_ms * sr / 1000))
+                break
+
+        # Find last non-silent sample
+        end_idx = len(audio)
+        for i in range(len(audio) - frame_size, 0, -frame_size):
+            rms = np.sqrt(np.mean(audio[i:i + frame_size] ** 2))
+            if rms >= threshold_linear:
+                end_idx = min(len(audio), i + frame_size + int(padding_ms * sr / 1000))
+                break
+
+        # Trim
+        trimmed = audio[start_idx:end_idx]
+
+        # Save
+        save_audio(output_path, trimmed, sr)
+
+        return {
+            'success': True,
+            'trimmed_start': start_idx / sr,
+            'trimmed_end': (len(audio) - end_idx) / sr,
+            'original_duration': len(audio) / sr,
+            'new_duration': len(trimmed) / sr
+        }
+
+    except Exception as e:
+        return {
+            'success': False,
+            'error': str(e)
+        }
+
+
+# ==================== Noise Preview ====================
+
+def generate_noise_preview(
+    input_path: str,
+    output_path: str,
+    params: NoiseReductionParams,
+    max_duration: float = 5.0
+) -> dict:
+    """
+    Generate a quick preview of noise reduction (first N seconds).
+    """
+    try:
+        audio, sr = load_audio(input_path)
+
+        # Limit to max_duration
+        max_samples = int(max_duration * sr)
+        preview_audio = audio[:max_samples]
+
+        # Apply noise reduction
+        reduced = reduce_noise(preview_audio, sr, params)
+
+        # Save preview
+        save_audio(output_path, reduced, sr)
+
+        return {
+            'success': True,
+            'preview_url': output_path,
+            'duration': len(preview_audio) / sr
+        }
+
+    except Exception as e:
+        return {
+            'success': False,
+            'error': str(e)
+        }
+
+
+# ==================== Audio Export ====================
+
+def export_audio(
+    input_path: str,
+    output_path: str,
+    format: str = 'wav'
+) -> dict:
+    """
+    Export audio to a specific format.
+    """
+    try:
+        audio, sr = load_audio(input_path)
+
+        if format == 'wav':
+            sf.write(output_path, audio, sr, subtype='PCM_16')
+        elif format == 'flac':
+            sf.write(output_path, audio, sr, format='FLAC')
+        elif format == 'mp3':
+            # Use pydub for MP3 export
+            try:
+                from pydub import AudioSegment
+                import tempfile
+
+                # Save as temp WAV first
+                temp_wav = tempfile.NamedTemporaryFile(suffix='.wav', delete=False)
+                sf.write(temp_wav.name, audio, sr, subtype='PCM_16')
+                temp_wav.close()
+
+                # Convert to MP3
+                sound = AudioSegment.from_wav(temp_wav.name)
+                sound.export(output_path, format='mp3', bitrate='192k')
+
+                # Cleanup temp file
+                Path(temp_wav.name).unlink()
+            except ImportError:
+                # Fallback to WAV if pydub not available
+                sf.write(output_path.replace('.mp3', '.wav'), audio, sr, subtype='PCM_16')
+                return {
+                    'success': True,
+                    'warning': 'MP3 export not available, saved as WAV',
+                    'output_path': output_path.replace('.mp3', '.wav')
+                }
+        else:
+            return {
+                'success': False,
+                'error': f'Unsupported format: {format}'
+            }
+
+        return {
+            'success': True,
+            'output_path': output_path,
+            'format': format
+        }
+
+    except Exception as e:
+        return {
+            'success': False,
+            'error': str(e)
+        }

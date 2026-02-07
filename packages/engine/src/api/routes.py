@@ -1,5 +1,6 @@
-from fastapi import APIRouter, UploadFile, File, Form, WebSocket, WebSocketDisconnect, HTTPException, BackgroundTasks
-from typing import List
+from fastapi import APIRouter, UploadFile, File, Form, WebSocket, WebSocketDisconnect, HTTPException, BackgroundTasks, Query
+from fastapi.responses import FileResponse
+from typing import List, Optional
 from pydantic import BaseModel
 from src.core.config import OUTPUTS_DIR
 from src.core.audio import save_upload
@@ -598,6 +599,336 @@ async def process_all_samples(voice_id: str, req: ProcessSampleRequest, backgrou
         background_tasks.add_task(process_batch)
 
         return job
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ==================== Additional Voice Editor Endpoints ====================
+
+class NoisePreviewRequest(BaseModel):
+    strength: float = 50.0
+    spectral_floor: Optional[float] = -80.0
+    prop_decrease: Optional[float] = 0.8
+    n_fft: Optional[int] = 2048
+
+
+class SilenceDetectRequest(BaseModel):
+    threshold_db: Optional[float] = -40.0
+    min_silence_ms: Optional[float] = 100.0
+    padding_ms: Optional[float] = 50.0
+
+
+class SilenceTrimRequest(BaseModel):
+    threshold_db: Optional[float] = -40.0
+    padding_ms: Optional[float] = 50.0
+
+
+@router.post("/voices/{voice_id}/samples/{sample_idx}/preview-noise")
+async def preview_noise(voice_id: str, sample_idx: int, req: NoisePreviewRequest):
+    """Generate a quick preview of noise reduction (first 5 seconds)."""
+    from src.core.filesystem import VOICES_DIR
+    from src.services.audio_processor import generate_noise_preview, NoiseReductionParams
+    import json
+
+    voice_dir = VOICES_DIR / voice_id
+    manifest_path = voice_dir / "manifest.json"
+
+    if not manifest_path.exists():
+        raise HTTPException(status_code=404, detail="Voice not found")
+
+    try:
+        with open(manifest_path, "r") as f:
+            data = json.load(f)
+
+        samples = data.get("samples", [])
+        if sample_idx < 0 or sample_idx >= len(samples):
+            raise HTTPException(status_code=404, detail="Sample not found")
+
+        sample_path = voice_dir / "dataset" / samples[sample_idx]
+
+        if not sample_path.exists():
+            raise HTTPException(status_code=404, detail="Sample file not found")
+
+        # Create temp file for preview
+        preview_dir = voice_dir / "previews"
+        preview_dir.mkdir(exist_ok=True)
+        preview_path = preview_dir / f"noise_preview_{sample_idx}.wav"
+
+        # Generate preview
+        params = NoiseReductionParams(
+            enabled=True,
+            strength=req.strength,
+            spectral_floor=req.spectral_floor or -80.0,
+            prop_decrease=req.prop_decrease or 0.8,
+            n_fft=req.n_fft or 2048,
+        )
+
+        result = generate_noise_preview(
+            str(sample_path),
+            str(preview_path),
+            params,
+            max_duration=5.0
+        )
+
+        if not result.get("success"):
+            raise HTTPException(status_code=500, detail=result.get("error", "Preview failed"))
+
+        # Return URL to preview file (uses /voice-samples static mount)
+        return {
+            "success": True,
+            "preview_url": f"/voice-samples/{voice_id}/previews/noise_preview_{sample_idx}.wav",
+            "duration": result.get("duration", 0)
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/voices/{voice_id}/samples/{sample_idx}/detect-silence")
+async def detect_silence_endpoint(voice_id: str, sample_idx: int, req: SilenceDetectRequest = None):
+    """Detect silence regions in a sample."""
+    from src.core.filesystem import VOICES_DIR
+    from src.services.audio_processor import detect_silence
+    import json
+
+    if req is None:
+        req = SilenceDetectRequest()
+
+    voice_dir = VOICES_DIR / voice_id
+    manifest_path = voice_dir / "manifest.json"
+
+    if not manifest_path.exists():
+        raise HTTPException(status_code=404, detail="Voice not found")
+
+    try:
+        with open(manifest_path, "r") as f:
+            data = json.load(f)
+
+        samples = data.get("samples", [])
+        if sample_idx < 0 or sample_idx >= len(samples):
+            raise HTTPException(status_code=404, detail="Sample not found")
+
+        sample_path = voice_dir / "dataset" / samples[sample_idx]
+
+        if not sample_path.exists():
+            raise HTTPException(status_code=404, detail="Sample file not found")
+
+        result = detect_silence(
+            str(sample_path),
+            threshold_db=req.threshold_db or -40.0,
+            min_silence_ms=req.min_silence_ms or 100.0,
+            padding_ms=req.padding_ms or 50.0
+        )
+
+        if not result.get("success"):
+            raise HTTPException(status_code=500, detail=result.get("error", "Detection failed"))
+
+        return result
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/voices/{voice_id}/samples/{sample_idx}/trim-silence")
+async def trim_silence_endpoint(voice_id: str, sample_idx: int, req: SilenceTrimRequest = None):
+    """Trim silence from the beginning and end of a sample."""
+    from src.core.filesystem import VOICES_DIR
+    from src.services.audio_processor import trim_silence, create_backup
+    import json
+
+    if req is None:
+        req = SilenceTrimRequest()
+
+    voice_dir = VOICES_DIR / voice_id
+    manifest_path = voice_dir / "manifest.json"
+
+    if not manifest_path.exists():
+        raise HTTPException(status_code=404, detail="Voice not found")
+
+    try:
+        with open(manifest_path, "r") as f:
+            data = json.load(f)
+
+        samples = data.get("samples", [])
+        if sample_idx < 0 or sample_idx >= len(samples):
+            raise HTTPException(status_code=404, detail="Sample not found")
+
+        sample_filename = samples[sample_idx]
+        sample_path = voice_dir / "dataset" / sample_filename
+
+        if not sample_path.exists():
+            raise HTTPException(status_code=404, detail="Sample file not found")
+
+        # Create backup before trimming
+        create_backup(voice_dir, sample_filename)
+
+        # Trim silence (in-place)
+        result = trim_silence(
+            str(sample_path),
+            str(sample_path),
+            threshold_db=req.threshold_db or -40.0,
+            padding_ms=req.padding_ms or 50.0
+        )
+
+        if not result.get("success"):
+            raise HTTPException(status_code=500, detail=result.get("error", "Trim failed"))
+
+        return result
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/voices/{voice_id}/samples/{sample_idx}/export")
+async def export_sample(
+    voice_id: str,
+    sample_idx: int,
+    format: str = Query(default="wav", pattern="^(wav|mp3|flac)$")
+):
+    """Export a sample in the specified format."""
+    from src.core.filesystem import VOICES_DIR
+    from src.services.audio_processor import export_audio
+    import json
+
+    voice_dir = VOICES_DIR / voice_id
+    manifest_path = voice_dir / "manifest.json"
+
+    if not manifest_path.exists():
+        raise HTTPException(status_code=404, detail="Voice not found")
+
+    try:
+        with open(manifest_path, "r") as f:
+            data = json.load(f)
+
+        samples = data.get("samples", [])
+        if sample_idx < 0 or sample_idx >= len(samples):
+            raise HTTPException(status_code=404, detail="Sample not found")
+
+        sample_filename = samples[sample_idx]
+        sample_path = voice_dir / "dataset" / sample_filename
+
+        if not sample_path.exists():
+            raise HTTPException(status_code=404, detail="Sample file not found")
+
+        # Create export directory
+        export_dir = voice_dir / "exports"
+        export_dir.mkdir(exist_ok=True)
+
+        # Generate export filename
+        base_name = sample_filename.rsplit('.', 1)[0]
+        export_filename = f"{base_name}.{format}"
+        export_path = export_dir / export_filename
+
+        # Export
+        result = export_audio(str(sample_path), str(export_path), format)
+
+        if not result.get("success"):
+            raise HTTPException(status_code=500, detail=result.get("error", "Export failed"))
+
+        # Return file
+        return FileResponse(
+            path=str(export_path),
+            filename=export_filename,
+            media_type=f"audio/{format}"
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/voices/{voice_id}/samples/{sample_idx}/backup")
+async def get_backup(voice_id: str, sample_idx: int):
+    """Get the backup (original) version of a sample."""
+    from src.core.filesystem import VOICES_DIR
+    import json
+
+    voice_dir = VOICES_DIR / voice_id
+    manifest_path = voice_dir / "manifest.json"
+
+    if not manifest_path.exists():
+        raise HTTPException(status_code=404, detail="Voice not found")
+
+    try:
+        with open(manifest_path, "r") as f:
+            data = json.load(f)
+
+        samples = data.get("samples", [])
+        if sample_idx < 0 or sample_idx >= len(samples):
+            raise HTTPException(status_code=404, detail="Sample not found")
+
+        sample_filename = samples[sample_idx]
+        backup_path = voice_dir / "backups" / sample_filename
+
+        if not backup_path.exists():
+            raise HTTPException(status_code=404, detail="No backup found for this sample")
+
+        return FileResponse(
+            path=str(backup_path),
+            filename=f"original_{sample_filename}",
+            media_type="audio/wav"
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/voices/{voice_id}/samples/add")
+async def add_sample(voice_id: str, file: UploadFile = File(...)):
+    """Add a new sample to a voice pack."""
+    from src.core.filesystem import VOICES_DIR
+    from src.core.audio import normalize_audio
+    import json
+
+    voice_dir = VOICES_DIR / voice_id
+    manifest_path = voice_dir / "manifest.json"
+
+    if not manifest_path.exists():
+        raise HTTPException(status_code=404, detail="Voice not found")
+
+    try:
+        # Save uploaded file to temp location
+        temp_path = save_upload(file.file, file.filename)
+
+        with open(manifest_path, "r") as f:
+            data = json.load(f)
+
+        samples = data.get("samples", [])
+
+        # Generate new sample filename
+        sample_idx = len(samples)
+        new_filename = f"recording_{sample_idx}.wav"
+        dataset_dir = voice_dir / "dataset"
+        dataset_dir.mkdir(exist_ok=True)
+        new_path = dataset_dir / new_filename
+
+        # Normalize and save
+        normalize_audio(temp_path, str(new_path))
+
+        # Update manifest
+        samples.append(new_filename)
+        data["samples"] = samples
+
+        with open(manifest_path, "w") as f:
+            json.dump(data, f, indent=2)
+
+        return {
+            "success": True,
+            "filename": new_filename,
+            "sample_idx": sample_idx
+        }
 
     except HTTPException:
         raise

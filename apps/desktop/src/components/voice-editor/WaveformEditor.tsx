@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect, useCallback } from 'react';
 import { Waveform, WaveformHandle, WaveformRegion, Button, LevelMeter } from '@keimai/ui';
-import { Play, Pause, SkipBack, Volume2, VolumeX } from 'lucide-react';
+import { Play, Pause, SkipBack, Volume2, VolumeX, ZoomIn, ZoomOut } from 'lucide-react';
 import { useAudioPreview } from '../../contexts/AudioPreviewContext';
 
 interface WaveformEditorProps {
@@ -38,6 +38,12 @@ export const WaveformEditor = ({
   const [volume, setVolume] = useState(1);
   const [isMuted, setIsMuted] = useState(false);
   const [audioLevel, setAudioLevel] = useState(-60);
+  const [zoom, setZoom] = useState(1); // 1x to 10x zoom
+
+  // Zoom levels in pixels per second (higher = more zoomed in)
+  const MIN_ZOOM = 1;
+  const MAX_ZOOM = 10;
+  const ZOOM_PX_PER_SEC_BASE = 50; // Base pixels per second at 1x zoom
 
   // Determine which state to use
   const isPlaying = useTonePlayback ? audioPreview.state.isPlaying : localIsPlaying;
@@ -59,22 +65,26 @@ export const WaveformEditor = ({
     }
   }, [isBypassed, useTonePlayback]);
 
-  // Simulate audio level (in a real implementation, this would come from Tone.js meter)
+  // Real audio level from Tone.Meter
   useEffect(() => {
-    if (!isPlaying) {
+    if (!isPlaying || !useTonePlayback) {
       setAudioLevel(-60);
       return;
     }
 
-    // Simple simulation - in production use Tone.Meter
-    const interval = setInterval(() => {
-      const baseLevel = -20;
-      const variation = Math.random() * 15 - 7.5;
-      setAudioLevel(baseLevel + variation);
-    }, 50);
+    let animationId: number;
 
-    return () => clearInterval(interval);
-  }, [isPlaying]);
+    const updateLevel = () => {
+      const level = audioPreview.getLevel();
+      // Clamp to reasonable range and handle -Infinity
+      const clampedLevel = Math.max(-60, Math.min(0, isFinite(level) ? level : -60));
+      setAudioLevel(clampedLevel);
+      animationId = requestAnimationFrame(updateLevel);
+    };
+
+    animationId = requestAnimationFrame(updateLevel);
+    return () => cancelAnimationFrame(animationId);
+  }, [isPlaying, useTonePlayback, audioPreview]);
 
   const handleWaveformReady = useCallback((dur: number) => {
     setLocalDuration(dur);
@@ -153,6 +163,82 @@ export const WaveformEditor = ({
       audioPreview.seek(time);
     }
   }, [useTonePlayback, audioPreview]);
+
+  // Zoom functions
+  const zoomIn = useCallback(() => {
+    setZoom(prev => {
+      const newZoom = Math.min(MAX_ZOOM, prev + 1);
+      waveformRef.current?.setZoom(newZoom * ZOOM_PX_PER_SEC_BASE);
+      return newZoom;
+    });
+  }, []);
+
+  const zoomOut = useCallback(() => {
+    setZoom(prev => {
+      const newZoom = Math.max(MIN_ZOOM, prev - 1);
+      waveformRef.current?.setZoom(newZoom * ZOOM_PX_PER_SEC_BASE);
+      return newZoom;
+    });
+  }, []);
+
+  const resetZoom = useCallback(() => {
+    setZoom(1);
+    waveformRef.current?.setZoom(ZOOM_PX_PER_SEC_BASE);
+  }, []);
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Don't trigger shortcuts when typing in inputs
+      const target = e.target as HTMLElement;
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) {
+        return;
+      }
+
+      switch (e.key) {
+        case ' ': // Space - toggle play/pause
+          e.preventDefault();
+          togglePlayPause();
+          break;
+        case 'Escape': // Escape - stop
+          e.preventDefault();
+          handleStop();
+          break;
+        case 'Home': // Home - seek to start
+          e.preventDefault();
+          if (useTonePlayback) {
+            audioPreview.seek(0);
+          } else {
+            waveformRef.current?.seekTo(0);
+          }
+          break;
+        case 'b': // B - toggle bypass
+        case 'B':
+          e.preventDefault();
+          if (onBypassChange) {
+            onBypassChange(!isBypassed);
+          }
+          break;
+        case '+': // + - zoom in
+        case '=':
+          e.preventDefault();
+          zoomIn();
+          break;
+        case '-': // - - zoom out
+        case '_':
+          e.preventDefault();
+          zoomOut();
+          break;
+        case '0': // 0 - reset zoom
+          e.preventDefault();
+          resetZoom();
+          break;
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [useTonePlayback, isPlaying, isBypassed, onBypassChange, audioPreview, zoomIn, zoomOut, resetZoom]);
 
   const formatTime = (seconds: number): string => {
     const mins = Math.floor(seconds / 60);
@@ -241,6 +327,33 @@ export const WaveformEditor = ({
         </div>
 
         <div className="flex items-center gap-4">
+          {/* Zoom Controls */}
+          <div className="flex items-center gap-1">
+            <button
+              onClick={zoomOut}
+              className="p-1 text-on-surface-variant hover:text-on-surface transition-colors disabled:opacity-50"
+              title="Zoom out (-)"
+              disabled={zoom <= MIN_ZOOM}
+            >
+              <ZoomOut size={18} />
+            </button>
+            <span
+              className="text-xs text-on-surface-variant font-mono min-w-[32px] text-center cursor-pointer hover:text-on-surface"
+              onClick={resetZoom}
+              title="Reset zoom (0)"
+            >
+              {zoom}x
+            </span>
+            <button
+              onClick={zoomIn}
+              className="p-1 text-on-surface-variant hover:text-on-surface transition-colors disabled:opacity-50"
+              title="Zoom in (+)"
+              disabled={zoom >= MAX_ZOOM}
+            >
+              <ZoomIn size={18} />
+            </button>
+          </div>
+
           {/* Volume Control */}
           <div className="flex items-center gap-2">
             <button
